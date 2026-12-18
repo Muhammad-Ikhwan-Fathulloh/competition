@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fetchDevpost, type RawLomba } from "./sources/devpost";
 
 export interface Lomba {
   id: string;
@@ -16,7 +17,7 @@ export interface Lomba {
   diambil_pada: string;
 }
 
-// Bulan Indonesia & Inggris yang sering muncul di output scraper
+// Bulan Indonesia & Inggris yang sering muncul di deadline
 const MONTHS: Record<string, number> = {
   jan: 0, january: 0, januari: 0,
   feb: 1, february: 1, februari: 1,
@@ -32,12 +33,12 @@ const MONTHS: Record<string, number> = {
   des: 11, dec: 11, december: 11, desember: 11,
 };
 
-/** Ambil tanggal pertama dari string deadline. Format yang dikenali: "12 Jan 2027", "Jan 12, 2027". */
+/** Ambil tanggal pertama dari string deadline. Format: "12 Jan 2027", "Jan 12, 2027", "Dec 01, 2026 - Jan 25, 2027". */
 export function parseDeadline(raw: string): string | null {
   if (!raw) return null;
   const dayFirst = raw.match(/(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})/);
   const monthFirst = raw.match(/([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);
-  let y: number, m: number | undefined, d: number;
+  let y: number, m: number, d: number;
   if (dayFirst && MONTHS[dayFirst[2].toLowerCase()] !== undefined) {
     d = +dayFirst[1];
     m = MONTHS[dayFirst[2].toLowerCase()];
@@ -57,36 +58,64 @@ function makeId(url: string, judul: string): string {
   return createHash("sha1").update((url || judul).toLowerCase()).digest("hex").slice(0, 12);
 }
 
-let cache: Lomba[] | null = null;
+function normalize(r: any): Lomba {
+  const deadline: string = r.deadline ?? "";
+  return {
+    id: makeId(r.url ?? "", r.judul ?? ""),
+    scope: r.scope === "nasional" ? "nasional" : "internasional",
+    sumber: r.sumber ?? "",
+    judul: r.judul ?? "",
+    url: r.url ?? "",
+    deadline,
+    deadlineAt: parseDeadline(deadline),
+    hadiah: r.hadiah ?? "",
+    lokasi: r.lokasi ?? "",
+    tema: r.tema ?? "",
+    diambil_pada: r.diambil_pada ?? "",
+  };
+}
+
+const DATA_DIR = join(process.cwd(), "data");
+const DATA_FILE = join(DATA_DIR, "lomba.json");
+const TTL_MS = Number(process.env.LOMBA_TTL_MS ?? 6 * 60 * 60 * 1000); // 6 jam
+
+let cache: { at: number; items: Lomba[] } | null = null;
+
+async function readFileList(name: string): Promise<any[]> {
+  return JSON.parse(await readFile(join(DATA_DIR, name), "utf-8"));
+}
+
+/** Ambil dari API sumber, simpan ke data/lomba.json, lalu kembalikan hasilnya. */
+export async function refreshLomba(): Promise<Lomba[]> {
+  const raw: RawLomba[] = await fetchDevpost();
+  await mkdir(DATA_DIR, { recursive: true });
+  await writeFile(DATA_FILE, JSON.stringify(raw, null, 2), "utf-8");
+  const items = raw.map(normalize);
+  cache = { at: Date.now(), items };
+  return items;
+}
 
 /**
- * Baca hasil scraper (data/lomba.json). Kalau belum ada, pakai data contoh.
- * Output scraper Python memakai field: scope, sumber, judul, url, deadline, hadiah, lokasi, tema, diambil_pada.
+ * Data lomba untuk halaman & API.
+ * Urutan: cache memori (jika masih segar) -> API sumber (jika cache kosong/basi) -> data/lomba.json -> data contoh.
+ * Kalau API gagal, pakai data yang sudah tersimpan agar aplikasi tetap jalan.
  */
 export async function loadLomba(): Promise<Lomba[]> {
-  if (cache) return cache;
-  const dir = join(process.cwd(), "data");
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.items;
+
+  try {
+    return await refreshLomba();
+  } catch (err) {
+    console.warn("[lomba] gagal ambil dari API, pakai data tersimpan:", (err as Error).message);
+  }
+
   let raw: any[];
   try {
-    raw = JSON.parse(await readFile(join(dir, "lomba.json"), "utf-8"));
+    raw = await readFileList("lomba.json");
   } catch {
-    raw = JSON.parse(await readFile(join(dir, "lomba.sample.json"), "utf-8"));
+    raw = await readFileList("lomba.sample.json");
   }
-  cache = raw.map((r) => {
-    const deadline = r.deadline ?? "";
-    return {
-      id: makeId(r.url ?? "", r.judul ?? ""),
-      scope: r.scope === "nasional" ? "nasional" : "internasional",
-      sumber: r.sumber ?? "",
-      judul: r.judul ?? "",
-      url: r.url ?? "",
-      deadline,
-      deadlineAt: parseDeadline(deadline),
-      hadiah: r.hadiah ?? "",
-      lokasi: r.lokasi ?? "",
-      tema: r.tema ?? "",
-      diambil_pada: r.diambil_pada ?? "",
-    } satisfies Lomba;
-  });
-  return cache;
+  const items = raw.map(normalize);
+  cache = { at: Date.now(), items };
+  return items;
 }
