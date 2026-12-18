@@ -13,6 +13,8 @@ npm run build && npm start   # production
 ## Sumber data
 
 - **Devpost (internasional):** diambil dari API JSON publik `https://devpost.com/api/hackathons`, semua halaman sampai habis, lewat endpoint refresh.
+- **Open Hackathons API (internasional):** diambil dari `https://webdevharsha.github.io/open-hackathons-api/data.json`, lewat endpoint refresh yang sama. Nama field dipetakan dari dokumentasinya, jadi cek satu item asli setelah refresh pertama.
+- Kalau salah satu sumber gagal, sumber lain tetap dipakai. Duplikat dibuang berdasarkan URL.
 - Halaman dan API hanya membaca `data/lomba.json`. Kalau file belum ada, dipakai `data/lomba.sample.json`. Request halaman tidak memanggil API sumber, jadi tetap cepat.
 - Di Netlify, file hasil refresh tidak tersimpan permanen. Lakukan refresh secara lokal, lalu commit `data/lomba.json` dan deploy ulang.
 

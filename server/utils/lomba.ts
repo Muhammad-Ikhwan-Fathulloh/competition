@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fetchDevpost, type RawLomba } from "./sources/devpost";
+import { fetchOpenHackathons } from "./sources/openHackathons";
 
 export interface Lomba {
   id: string;
@@ -85,12 +86,32 @@ async function readFileList(name: string): Promise<any[]> {
   return JSON.parse(await readFile(join(DATA_DIR, name), "utf-8"));
 }
 
-/** Ambil dari API sumber, simpan ke data/lomba.json, lalu kembalikan hasilnya. */
+/**
+ * Ambil dari semua API sumber, gabungkan, buang duplikat (berdasarkan URL), lalu simpan ke data/lomba.json.
+ * Kalau satu sumber gagal, sumber lain tetap dipakai. Kalau semuanya gagal, lempar error.
+ */
 export async function refreshLomba(): Promise<Lomba[]> {
-  const raw: RawLomba[] = await fetchDevpost();
+  const results = await Promise.allSettled([fetchDevpost(), fetchOpenHackathons()]);
+  const raw: RawLomba[] = [];
+  const errors: string[] = [];
+  for (const r of results) {
+    if (r.status === "fulfilled") raw.push(...r.value);
+    else errors.push((r.reason as Error).message);
+  }
+  if (raw.length === 0) throw new Error(errors.join("; ") || "tidak ada data dari sumber");
+  if (errors.length) console.warn("[lomba] sebagian sumber gagal:", errors.join("; "));
+
+  const seen = new Set<string>();
+  const unique = raw.filter((r) => {
+    const key = (r.url || r.judul).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
   await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(raw, null, 2), "utf-8");
-  const items = raw.map(normalize);
+  await writeFile(DATA_FILE, JSON.stringify(unique, null, 2), "utf-8");
+  const items = unique.map(normalize);
   cache = { at: Date.now(), items };
   return items;
 }
