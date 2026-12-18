@@ -96,18 +96,13 @@ export async function refreshLomba(): Promise<Lomba[]> {
 }
 
 /**
- * Data lomba untuk halaman & API.
- * Urutan: cache memori (jika masih segar) -> API sumber (jika cache kosong/basi) -> data/lomba.json -> data contoh.
- * Kalau API gagal, pakai data yang sudah tersimpan agar aplikasi tetap jalan.
+ * Data lomba untuk halaman & API. TIDAK memanggil API sumber di sini,
+ * supaya request halaman cepat dan tidak timeout (terutama di Netlify).
+ * Urutan: cache memori -> data/lomba.json (hasil refresh, di-commit) -> data/lomba.sample.json.
+ * Untuk memperbarui data, jalankan refresh di luar request halaman (lihat README).
  */
 export async function loadLomba(): Promise<Lomba[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.items;
-
-  try {
-    return await refreshLomba();
-  } catch (err) {
-    console.warn("[lomba] gagal ambil dari API, pakai data tersimpan:", (err as Error).message);
-  }
 
   let raw: any[];
   try {
