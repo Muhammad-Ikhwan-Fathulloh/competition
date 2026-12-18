@@ -2,6 +2,10 @@
 export default defineNuxtConfig({
   compatibilityDate: "2024-11-01",
   devtools: { enabled: false },
+  // Di Netlify (NETLIFY=true saat build) pakai preset netlify; lokal tetap node-server (npm start).
+  nitro: {
+    preset: process.env.NETLIFY ? "netlify" : "node-server",
+  },
   app: {
     head: {
       title: "competition",
