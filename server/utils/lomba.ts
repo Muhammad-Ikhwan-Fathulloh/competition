@@ -34,25 +34,34 @@ const MONTHS: Record<string, number> = {
   des: 11, dec: 11, december: 11, desember: 11,
 };
 
-/** Ambil tanggal pertama dari string deadline. Format: "12 Jan 2027", "Jan 12, 2027", "Dec 01, 2026 - Jan 25, 2027". */
+/**
+ * Ambil TANGGAL AKHIR dari string deadline (batas akhir submisi).
+ * Format yang dikenali:
+ *   "12 Jan 2027", "Jan 12, 2027"            -> 12 Jan 2027
+ *   "May 18 - 19, 2026"                      -> 19 Mei 2026
+ *   "Dec 01, 2026 - Jan 25, 2027"            -> 25 Jan 2027
+ */
 export function parseDeadline(raw: string): string | null {
   if (!raw) return null;
-  const dayFirst = raw.match(/(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})/);
-  const monthFirst = raw.match(/([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);
-  let y: number, m: number, d: number;
-  if (dayFirst && MONTHS[dayFirst[2].toLowerCase()] !== undefined) {
-    d = +dayFirst[1];
-    m = MONTHS[dayFirst[2].toLowerCase()];
-    y = +dayFirst[3];
-  } else if (monthFirst && MONTHS[monthFirst[1].toLowerCase()] !== undefined) {
-    m = MONTHS[monthFirst[1].toLowerCase()];
-    d = +monthFirst[2];
-    y = +monthFirst[3];
-  } else {
-    return null;
+  const globalYear = raw.match(/\b(\d{4})\b/g)?.pop();
+  if (!globalYear) return null;
+
+  const parts = raw.split(/\s+[-–]\s+|\s+to\s+/i);
+  let month: number | undefined;
+  let result: Date | null = null;
+
+  for (const part of parts) {
+    const monthName = part.match(/[A-Za-z]{3,}/)?.[0]?.toLowerCase();
+    if (monthName && MONTHS[monthName] !== undefined) month = MONTHS[monthName];
+
+    const day = part.match(/\b(\d{1,2})\b(?!\d)/)?.[1];
+    const year = part.match(/\b(\d{4})\b/)?.[1] ?? globalYear;
+    if (month === undefined || !day) continue;
+
+    result = new Date(Date.UTC(+year, month, +day, 23, 59, 59));
   }
-  const date = new Date(Date.UTC(y, m, d, 23, 59, 59));
-  return isNaN(date.getTime()) ? null : date.toISOString();
+
+  return result && !isNaN(result.getTime()) ? result.toISOString() : null;
 }
 
 function makeId(url: string, judul: string): string {
