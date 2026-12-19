@@ -1,8 +1,7 @@
 import { refreshLomba } from "~/server/utils/lomba";
 
 // POST /api/lomba/refresh  (header: x-refresh-token: <REFRESH_TOKEN>)
-// Mengambil ulang semua halaman dari API Devpost dan menyimpan ke data/lomba.json.
-// Bisa lama (ribuan item), jadi pakai timeout curl yang cukup panjang.
+// Mengambil ulang data dari Open Hackathons API dan menyimpan ke data/lomba.json.
 export default defineEventHandler(async (event) => {
   const expected = process.env.REFRESH_TOKEN;
   if (!expected) {

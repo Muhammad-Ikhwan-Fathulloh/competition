@@ -2,7 +2,7 @@
 // Skema field mengikuti data asli: { count, hackathons: [{ title, url, organization_name,
 // displayed_location, submission_period_dates, prizeText, themes: [{ name }], source, ... }], last_updated }
 
-import type { RawLomba } from "./devpost";
+import type { RawLomba } from "./types";
 
 interface OpenTheme { id: number; name: string }
 
